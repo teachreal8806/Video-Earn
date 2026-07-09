@@ -1,0 +1,129 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Represents a user profile with balance, earnings, and referrals info.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "object" },
+        "walletBalance": { "type": "number" },
+        "todayEarnings": { "type": "number" },
+        "totalEarnings": { "type": "number" },
+        "totalReferrals": { "type": "number" },
+        "referralCode": { "type": "string" },
+        "referredBy": { "type": "string" },
+        "referralEarnings": { "type": "number" },
+        "totalWithdrawn": { "type": "number" },
+        "pendingWithdrawal": { "type": "number" },
+        "isAdmin": { "type": "boolean" },
+        "streak": { "type": "number" }
+      },
+      "required": ["uid", "email", "displayName", "createdAt", "walletBalance", "todayEarnings", "totalEarnings", "totalReferrals", "referralCode", "referralEarnings", "totalWithdrawn", "pendingWithdrawal", "isAdmin", "streak"]
+    },
+    "Video": {
+      "title": "Video",
+      "description": "Represents a watchable video item with duration and reward amount.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "videoUrl": { "type": "string" },
+        "duration": { "type": "number" },
+        "reward": { "type": "number" },
+        "thumbnail": { "type": "string" },
+        "views": { "type": "number" },
+        "category": { "type": "string" },
+        "description": { "type": "string" }
+      },
+      "required": ["id", "title", "videoUrl", "duration", "reward", "thumbnail", "views"]
+    },
+    "WatchedVideo": {
+      "title": "WatchedVideo",
+      "description": "Logs that a user successfully watched a specific video to claim their reward.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "videoId": { "type": "string" },
+        "watchedAt": { "type": "object" },
+        "reward": { "type": "number" }
+      },
+      "required": ["id", "userId", "videoId", "watchedAt", "reward"]
+    },
+    "Withdrawal": {
+      "title": "Withdrawal",
+      "description": "Represents a user withdrawal cash-out claim via UPI or Bank transfer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "userName": { "type": "string" },
+        "type": { "type": "string", "enum": ["upi", "bank"] },
+        "details": { "type": "object" },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "object" }
+      },
+      "required": ["id", "userId", "userEmail", "userName", "type", "details", "amount", "status", "createdAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "Represents a successful referral sign-up.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "referrerId": { "type": "string" },
+        "referredId": { "type": "string" },
+        "referredEmail": { "type": "string" },
+        "referredName": { "type": "string" },
+        "reward": { "type": "number" },
+        "createdAt": { "type": "object" }
+      },
+      "required": ["id", "referrerId", "referredId", "referredEmail", "referredName", "reward", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Represents a system alert/broadcast or user-specific notification.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "object" }
+      },
+      "required": ["id", "userId", "title", "message", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users": {
+      "schema": "UserProfile",
+      "description": "User profiles collection"
+    },
+    "videos": {
+      "schema": "Video",
+      "description": "Available videos directory"
+    },
+    "watched_videos": {
+      "schema": "WatchedVideo",
+      "description": "Log of user views"
+    },
+    "withdrawals": {
+      "schema": "Withdrawal",
+      "description": "Payout claims collection"
+    },
+    "referrals": {
+      "schema": "Referral",
+      "description": "Affiliate refer tracking"
+    },
+    "notifications": {
+      "schema": "AppNotification",
+      "description": "In-app system notifications"
+    }
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Video Earn",
+  "description": "Watch premium videos, check-in daily, refer friends, and withdraw cash rewards via UPI/Bank transfer.",
+  "requestFramePermissions": [
+    "camera",
+    "microphone",
+    "geolocation"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
