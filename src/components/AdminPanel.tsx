@@ -108,6 +108,7 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
   const [demoDisplayName, setDemoDisplayName] = useState('');
   const [demoBalance, setDemoBalance] = useState('500');
   const [demoTotalEarned, setDemoTotalEarned] = useState('500');
+  const [demoPassword, setDemoPassword] = useState('demo123');
   
   // Video Form states
   const [vTitle, setVTitle] = useState('');
@@ -336,8 +337,9 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
       const balanceVal = parseFloat(demoBalance) || 0;
       const totalEarnedVal = parseFloat(demoTotalEarned) || 0;
       const emailVal = demoEmail.trim();
+      const passwordVal = demoPassword.trim() || 'demo123';
 
-      await createDemoAccount(emailVal, demoDisplayName.trim(), balanceVal, totalEarnedVal);
+      await createDemoAccount(emailVal, demoDisplayName.trim(), balanceVal, totalEarnedVal, passwordVal);
 
       setSuccessMsg(`Demo account for "${demoDisplayName}" created successfully!`);
       // Reset form
@@ -345,6 +347,7 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
       setDemoDisplayName('');
       setDemoBalance('500');
       setDemoTotalEarned('500');
+      setDemoPassword('demo123');
       setIsDemoModalOpen(false);
 
       loadAdminData();
@@ -1417,6 +1420,21 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
                   className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
                     darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
                   }`}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Account Password</label>
+                <input
+                  type="text"
+                  value={demoPassword}
+                  onChange={(e) => setDemoPassword(e.target.value)}
+                  placeholder="e.g. demo123"
+                  className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                    darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                  required
+                  minLength={6}
                 />
               </div>
 

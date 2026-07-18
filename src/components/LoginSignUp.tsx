@@ -61,10 +61,17 @@ export default function LoginSignUp({ onAuthSuccess, darkMode }: LoginSignUpProp
       if (!existingUser) {
         // Create user on the fly so login always works for demo purposes!
         const profile = createLocalProfile(uid, email, email.split('@')[0]);
+        profile.localPassword = password;
         localUsers[uid] = profile;
         localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
         startLocalSession(uid, profile);
       } else {
+        // Verify local password if present
+        if (existingUser.localPassword && existingUser.localPassword !== password) {
+          setError('Invalid password for this local/demo account.');
+          setLoading(false);
+          return;
+        }
         startLocalSession(uid, existingUser);
       }
     } else {
@@ -75,6 +82,7 @@ export default function LoginSignUp({ onAuthSuccess, darkMode }: LoginSignUpProp
         return;
       }
       const profile = createLocalProfile(uid, email, fullName || email.split('@')[0], refCode);
+      profile.localPassword = password;
       localUsers[uid] = profile;
       localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
       startLocalSession(uid, profile);

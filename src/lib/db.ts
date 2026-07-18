@@ -1,6 +1,9 @@
 import { 
-  db 
+  db,
+  firebaseConfig
 } from './firebase';
+import { initializeApp, deleteApp } from 'firebase/app';
+import { getAuth, createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { 
   doc, 
   getDoc, 
@@ -1286,14 +1289,23 @@ export async function createDemoAccount(
   email: string, 
   displayName: string, 
   balance: number, 
-  totalEarned: number
+  totalEarned: number,
+  passwordVal: string
 ): Promise<UserProfile> {
-  const uid = 'demo_' + Math.random().toString(36).substring(2, 12);
+  const cleanEmail = email.trim() || `${displayName.toLowerCase().replace(/\s+/g, '')}_demo@videoearn.com`;
+  const cleanPassword = passwordVal || 'demo123';
   const referralCode = 'VE' + Math.random().toString(36).substring(2, 8).toUpperCase();
   
-  const newProfile: UserProfile = {
+  // Set up initial profile. In local sandbox, uid is deterministic base64.
+  // In firestore, we will overwrite it with the Firebase Auth UID.
+  let uid = 'demo_' + Math.random().toString(36).substring(2, 12);
+  if (isLocalSandbox()) {
+    uid = 'local_' + btoa(cleanEmail.toLowerCase()).replace(/=/g, '').substring(0, 20);
+  }
+
+  const newProfile: any = {
     uid,
-    email: email.trim() || `${displayName.toLowerCase().replace(/\s+/g, '')}_demo@videoearn.com`,
+    email: cleanEmail,
     displayName: displayName || 'Demo User',
     createdAt: Timestamp.now(),
     walletBalance: Number(balance),
@@ -1309,6 +1321,7 @@ export async function createDemoAccount(
   };
 
   if (isLocalSandbox()) {
+    newProfile.localPassword = cleanPassword;
     const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
     localUsers[uid] = newProfile;
     localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
@@ -1330,13 +1343,34 @@ export async function createDemoAccount(
     return formatLocalProfile(newProfile);
   }
 
-  // Firestore mode
-  const userRef = doc(db, 'users', uid);
+  // Firestore mode: Create the actual user in Firebase Authentication 
+  // via a secondary firebase app to avoid logging out the current admin
+  const appName = 'DemoApp_' + Math.random().toString(36).substring(2, 10);
+  const secondaryApp = initializeApp(firebaseConfig, appName);
+  const secondaryAuth = getAuth(secondaryApp);
+  let finalUid = '';
+  
+  try {
+    const userCredential = await createUserWithEmailAndPassword(secondaryAuth, cleanEmail, cleanPassword);
+    finalUid = userCredential.user.uid;
+    await signOut(secondaryAuth);
+    await deleteApp(secondaryApp);
+  } catch (err: any) {
+    try {
+      await deleteApp(secondaryApp);
+    } catch (_) {}
+    throw new Error(`Authentication registration failed: ${err.message}`);
+  }
+
+  // Update profile with the real registered Auth UID
+  newProfile.uid = finalUid;
+
+  const userRef = doc(db, 'users', finalUid);
   await setDoc(userRef, newProfile);
 
   // Send notification
   await addDoc(collection(db, 'notifications'), {
-    userId: uid,
+    userId: finalUid,
     title: 'Demo Account Created 🧪',
     message: `Welcome, ${newProfile.displayName}! This is a simulated demo account.`,
     read: false,

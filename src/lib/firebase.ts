@@ -2,7 +2,7 @@ import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { initializeFirestore } from 'firebase/firestore';
 
-const firebaseConfig = {
+export const firebaseConfig = {
   apiKey: "AIzaSyDtdL6NM1vthqRVEoUOk01qvUDzxg6zHNM",
   authDomain: "gen-lang-client-0592565341.firebaseapp.com",
   projectId: "gen-lang-client-0592565341",
