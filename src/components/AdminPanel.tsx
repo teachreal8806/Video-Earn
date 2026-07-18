@@ -8,7 +8,9 @@ import {
   addVideo, 
   deleteVideo, 
   sendNotification, 
-  makeUserAdmin 
+  makeUserAdmin,
+  updateUserProfileByAdmin,
+  createDemoAccount
 } from '../lib/db';
 import { UserProfile, Video, Withdrawal } from '../types';
 import { 
@@ -34,7 +36,9 @@ import {
   Award,
   BookOpen,
   ArrowLeft,
-  Lock
+  Lock,
+  Edit,
+  UserPlus
 } from 'lucide-react';
 
 interface AdminPanelProps {
@@ -82,6 +86,28 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
+
+  // User Editing States
+  const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editWalletBalance, setEditWalletBalance] = useState('');
+  const [editTodayEarnings, setEditTodayEarnings] = useState('');
+  const [editTotalEarnings, setEditTotalEarnings] = useState('');
+  const [editTotalReferrals, setEditTotalReferrals] = useState('');
+  const [editReferralCode, setEditReferralCode] = useState('');
+  const [editReferralEarnings, setEditReferralEarnings] = useState('');
+  const [editTotalWithdrawn, setEditTotalWithdrawn] = useState('');
+  const [editPendingWithdrawal, setEditPendingWithdrawal] = useState('');
+  const [editStreak, setEditStreak] = useState('');
+  const [editIsAdmin, setEditIsAdmin] = useState(false);
+
+  // Demo Account Creation States
+  const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
+  const [demoEmail, setDemoEmail] = useState('');
+  const [demoDisplayName, setDemoDisplayName] = useState('');
+  const [demoBalance, setDemoBalance] = useState('500');
+  const [demoTotalEarned, setDemoTotalEarned] = useState('500');
   
   // Video Form states
   const [vTitle, setVTitle] = useState('');
@@ -246,6 +272,85 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
+  };
+
+  const handleOpenEditModal = (user: UserProfile) => {
+    setEditingUser(user);
+    setEditDisplayName(user.displayName || '');
+    setEditEmail(user.email || '');
+    setEditWalletBalance(String(user.walletBalance ?? 0));
+    setEditTodayEarnings(String(user.todayEarnings ?? 0));
+    setEditTotalEarnings(String(user.totalEarnings ?? 0));
+    setEditTotalReferrals(String(user.totalReferrals ?? 0));
+    setEditReferralCode(user.referralCode || '');
+    setEditReferralEarnings(String(user.referralEarnings ?? 0));
+    setEditTotalWithdrawn(String(user.totalWithdrawn ?? 0));
+    setEditPendingWithdrawal(String(user.pendingWithdrawal ?? 0));
+    setEditStreak(String(user.streak ?? 0));
+    setEditIsAdmin(!!user.isAdmin);
+    setErrorMsg('');
+    setSuccessMsg('');
+  };
+
+  const handleSaveUserEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    try {
+      await updateUserProfileByAdmin(editingUser.uid, {
+        displayName: editDisplayName.trim(),
+        email: editEmail.trim(),
+        walletBalance: parseFloat(editWalletBalance) || 0,
+        todayEarnings: parseFloat(editTodayEarnings) || 0,
+        totalEarnings: parseFloat(editTotalEarnings) || 0,
+        totalReferrals: parseInt(editTotalReferrals) || 0,
+        referralCode: editReferralCode.trim().toUpperCase(),
+        referralEarnings: parseFloat(editReferralEarnings) || 0,
+        totalWithdrawn: parseFloat(editTotalWithdrawn) || 0,
+        pendingWithdrawal: parseFloat(editPendingWithdrawal) || 0,
+        streak: parseInt(editStreak) || 0,
+        isAdmin: editIsAdmin
+      });
+
+      setSuccessMsg(`User "${editDisplayName}" details updated successfully!`);
+      setEditingUser(null);
+      loadAdminData();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to update user details.');
+    }
+  };
+
+  const handleCreateDemoAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+
+    if (!demoDisplayName) {
+      setErrorMsg('Display Name is required for Demo Account.');
+      return;
+    }
+
+    try {
+      const balanceVal = parseFloat(demoBalance) || 0;
+      const totalEarnedVal = parseFloat(demoTotalEarned) || 0;
+      const emailVal = demoEmail.trim();
+
+      await createDemoAccount(emailVal, demoDisplayName.trim(), balanceVal, totalEarnedVal);
+
+      setSuccessMsg(`Demo account for "${demoDisplayName}" created successfully!`);
+      // Reset form
+      setDemoEmail('');
+      setDemoDisplayName('');
+      setDemoBalance('500');
+      setDemoTotalEarned('500');
+      setIsDemoModalOpen(false);
+
+      loadAdminData();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to create demo account.');
+    }
   };
 
   // Subtabs configuration
@@ -843,27 +948,43 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
           {activeSubTab === 'users' && (
             <div id="subtab-users-panel" className={`p-6 sm:p-8 rounded-3xl border ${darkMode ? 'bg-slate-900/60 border-slate-800/85 backdrop-blur-md' : 'bg-white border-slate-100 shadow-sm'}`}>
               <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-                <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white">
-                  User Account Directories ({usersList.length})
-                </h3>
+                <div className="space-y-1">
+                  <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white">
+                    User Account Directories ({usersList.length})
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Manage active members or launch simulated demo testing accounts.
+                  </p>
+                </div>
                 
-                {/* Search query box */}
-                <div className="relative max-w-xs w-full">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
-                    <Search className="h-4 w-4" />
-                  </span>
-                  <input
-                    id="search-users-input"
-                    type="text"
-                    value={filterQuery}
-                    onChange={(e) => setFilterQuery(e.target.value)}
-                    placeholder="Search users by name..."
-                    className={`w-full pl-9 pr-3 py-1.5 rounded-lg text-xs placeholder-slate-500 focus:outline-none border transition-all duration-200 ${
-                      darkMode 
-                        ? 'bg-slate-900/60 border-slate-800 text-white focus:border-purple-500' 
-                        : 'bg-slate-50 border-slate-200 text-slate-850 focus:border-purple-500'
-                    }`}
-                  />
+                <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto items-stretch sm:items-center">
+                  <button
+                    id="create-demo-account-btn"
+                    onClick={() => setIsDemoModalOpen(true)}
+                    className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold text-xs rounded-xl tracking-wide shadow-md flex items-center justify-center gap-1.5 transition-all"
+                  >
+                    <UserPlus className="h-4 w-4" />
+                    <span>Create Demo Account</span>
+                  </button>
+
+                  {/* Search query box */}
+                  <div className="relative max-w-xs w-full">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
+                      <Search className="h-4 w-4" />
+                    </span>
+                    <input
+                      id="search-users-input"
+                      type="text"
+                      value={filterQuery}
+                      onChange={(e) => setFilterQuery(e.target.value)}
+                      placeholder="Search users by name..."
+                      className={`w-full pl-9 pr-3 py-1.5 rounded-lg text-xs placeholder-slate-500 focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-900/60 border-slate-800 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-850 focus:border-purple-500'
+                      }`}
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -876,7 +997,7 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
                       <th className="py-3 px-3">Unique Code</th>
                       <th className="py-3 px-3">Wallet Balances</th>
                       <th className="py-3 px-3">Network</th>
-                      <th className="py-3 px-3 text-right">Privilege Actions</th>
+                      <th className="py-3 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40 text-slate-600 dark:text-slate-300">
@@ -899,17 +1020,27 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
                             Referrals: {u.totalReferrals}
                           </td>
                           <td className="py-4 px-3 text-right">
-                            <button
-                              id={`user-privilege-toggle-${u.uid}`}
-                              onClick={() => handleToggleAdminStatus(u.uid, u.isAdmin)}
-                              className={`px-3 py-1.5 rounded-lg font-semibold text-[10px] tracking-wider uppercase border transition-all ${
-                                u.isAdmin
-                                  ? 'bg-purple-600/15 text-purple-400 border-purple-500/30 hover:bg-purple-600 hover:text-white'
-                                  : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700 hover:text-white'
-                              }`}
-                            >
-                              {u.isAdmin ? 'Revoke Admin' : 'Make Admin'}
-                            </button>
+                            <div className="flex gap-2 justify-end items-center">
+                              <button
+                                id={`user-edit-btn-${u.uid}`}
+                                onClick={() => handleOpenEditModal(u)}
+                                className="px-3 py-1.5 rounded-lg font-semibold text-[10px] tracking-wider uppercase bg-blue-600/15 text-blue-400 border border-blue-500/30 hover:bg-blue-600 hover:text-white transition-all flex items-center gap-1"
+                              >
+                                <Edit className="h-3 w-3" />
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                id={`user-privilege-toggle-${u.uid}`}
+                                onClick={() => handleToggleAdminStatus(u.uid, u.isAdmin)}
+                                className={`px-3 py-1.5 rounded-lg font-semibold text-[10px] tracking-wider uppercase border transition-all ${
+                                  u.isAdmin
+                                    ? 'bg-purple-600/15 text-purple-400 border-purple-500/30 hover:bg-purple-600 hover:text-white'
+                                    : 'bg-slate-800 text-slate-400 border-slate-700 hover:bg-slate-700 hover:text-white'
+                                }`}
+                              >
+                                {u.isAdmin ? 'Revoke Admin' : 'Make Admin'}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1032,6 +1163,309 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
             </div>
           )}
 
+        </div>
+      )}
+
+      {/* Edit User Modal Panel */}
+      {editingUser && (
+        <div id="edit-user-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+          <div className={`w-full max-w-2xl rounded-3xl border p-6 sm:p-8 max-h-[90vh] overflow-y-auto shadow-2xl transition-all ${
+            darkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-100 text-slate-900'
+          }`}>
+            <div className="flex justify-between items-start mb-6 border-b border-slate-200/40 dark:border-slate-800/60 pb-4">
+              <div>
+                <h4 className="text-lg font-display font-bold">Edit Member Details</h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">UID: {editingUser.uid}</p>
+              </div>
+              <button 
+                onClick={() => setEditingUser(null)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
+              >
+                <XCircle className="h-6 w-6" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveUserEdit} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Display Name</label>
+                  <input
+                    type="text"
+                    value={editDisplayName}
+                    onChange={(e) => setEditDisplayName(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Email Address</label>
+                  <input
+                    type="email"
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Wallet Balance (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editWalletBalance}
+                    onChange={(e) => setEditWalletBalance(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Today Earnings (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editTodayEarnings}
+                    onChange={(e) => setEditTodayEarnings(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Lifetime Earnings (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editTotalEarnings}
+                    onChange={(e) => setEditTotalEarnings(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Referral Code</label>
+                  <input
+                    type="text"
+                    value={editReferralCode}
+                    onChange={(e) => setEditReferralCode(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Referral Earnings (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editReferralEarnings}
+                    onChange={(e) => setEditReferralEarnings(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Total Referrals</label>
+                  <input
+                    type="number"
+                    value={editTotalReferrals}
+                    onChange={(e) => setEditTotalReferrals(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Total Withdrawn (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editTotalWithdrawn}
+                    onChange={(e) => setEditTotalWithdrawn(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Pending Withdrawal (₹)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={editPendingWithdrawal}
+                    onChange={(e) => setEditPendingWithdrawal(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Daily Check-in Streak</label>
+                  <input
+                    type="number"
+                    value={editStreak}
+                    onChange={(e) => setEditStreak(e.target.value)}
+                    className={`w-full px-4 py-2 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                      darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                    }`}
+                    required
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 pt-6">
+                  <input
+                    type="checkbox"
+                    id="edit-is-admin-checkbox"
+                    checked={editIsAdmin}
+                    onChange={(e) => setEditIsAdmin(e.target.checked)}
+                    className="accent-purple-500 h-4 w-4"
+                  />
+                  <label htmlFor="edit-is-admin-checkbox" className="text-sm text-slate-700 dark:text-slate-300 font-semibold cursor-pointer select-none">
+                    Grant Administrative Access
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200/40 dark:border-slate-800/60 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                    darkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-200' : 'bg-slate-100 border-slate-200 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>Save Member Details</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Create Demo Account Modal Panel */}
+      {isDemoModalOpen && (
+        <div id="create-demo-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in">
+          <div className={`w-full max-w-md rounded-3xl border p-6 sm:p-8 shadow-2xl transition-all ${
+            darkMode ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-100 text-slate-900'
+          }`}>
+            <div className="flex justify-between items-start mb-6 border-b border-slate-200/40 dark:border-slate-800/60 pb-4">
+              <div>
+                <h4 className="text-lg font-display font-bold">Create Demo Account 🧪</h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Quickly provision a mock account for testing</p>
+              </div>
+              <button 
+                onClick={() => setIsDemoModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-white transition-colors"
+              >
+                <XCircle className="h-6 w-6" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateDemoAccount} className="space-y-4">
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Display Name</label>
+                <input
+                  type="text"
+                  value={demoDisplayName}
+                  onChange={(e) => setDemoDisplayName(e.target.value)}
+                  placeholder="e.g. Ramesh Kumar"
+                  className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                    darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Email Address (Optional)</label>
+                <input
+                  type="email"
+                  value={demoEmail}
+                  onChange={(e) => setDemoEmail(e.target.value)}
+                  placeholder="Leave empty for auto-generated"
+                  className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                    darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Initial Wallet Balance (₹)</label>
+                <input
+                  type="number"
+                  value={demoBalance}
+                  onChange={(e) => setDemoBalance(e.target.value)}
+                  className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                    darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Initial Lifetime Earnings (₹)</label>
+                <input
+                  type="number"
+                  value={demoTotalEarned}
+                  onChange={(e) => setDemoTotalEarned(e.target.value)}
+                  className={`w-full px-4 py-2.5 rounded-xl text-sm border focus:outline-none focus:border-purple-500 ${
+                    darkMode ? 'bg-slate-950/60 border-slate-850 text-white' : 'bg-slate-50 border-slate-200 text-slate-900'
+                  }`}
+                  required
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-4 border-t border-slate-200/40 dark:border-slate-800/60 mt-6">
+                <button
+                  type="button"
+                  onClick={() => setIsDemoModalOpen(false)}
+                  className={`px-5 py-2.5 rounded-xl text-xs font-semibold border transition-all ${
+                    darkMode ? 'bg-slate-800 border-slate-700 hover:bg-slate-700 text-slate-250' : 'bg-slate-100 border-slate-200 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Check className="h-4 w-4" />
+                  <span>Create Account</span>
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

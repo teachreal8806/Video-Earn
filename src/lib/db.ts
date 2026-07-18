@@ -1253,3 +1253,96 @@ export async function seedDefaultVideos() {
     }
   }
 }
+
+// Admin helper to fully edit any user profile's details
+export async function updateUserProfileByAdmin(uid: string, updatedData: Partial<UserProfile>): Promise<void> {
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    if (localUsers[uid]) {
+      localUsers[uid] = {
+        ...localUsers[uid],
+        ...updatedData
+      };
+      localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
+      dispatchProfileUpdate();
+    }
+    return;
+  }
+
+  const userRef = doc(db, 'users', uid);
+  // Clean values from undefined or unexpected objects
+  const cleanData: any = {};
+  Object.keys(updatedData).forEach(key => {
+    const val = (updatedData as any)[key];
+    if (val !== undefined) {
+      cleanData[key] = val;
+    }
+  });
+  await updateDoc(userRef, cleanData);
+}
+
+// Admin helper to create a demo account with pre-filled balance and details
+export async function createDemoAccount(
+  email: string, 
+  displayName: string, 
+  balance: number, 
+  totalEarned: number
+): Promise<UserProfile> {
+  const uid = 'demo_' + Math.random().toString(36).substring(2, 12);
+  const referralCode = 'VE' + Math.random().toString(36).substring(2, 8).toUpperCase();
+  
+  const newProfile: UserProfile = {
+    uid,
+    email: email.trim() || `${displayName.toLowerCase().replace(/\s+/g, '')}_demo@videoearn.com`,
+    displayName: displayName || 'Demo User',
+    createdAt: Timestamp.now(),
+    walletBalance: Number(balance),
+    todayEarnings: 0,
+    totalEarnings: Number(totalEarned),
+    totalReferrals: 0,
+    referralCode,
+    referralEarnings: 0,
+    totalWithdrawn: 0,
+    pendingWithdrawal: 0,
+    isAdmin: false,
+    streak: 0,
+  };
+
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    localUsers[uid] = newProfile;
+    localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
+
+    // Send demo user welcome notification
+    const notifications = JSON.parse(localStorage.getItem('local_notifications') || '[]');
+    notifications.push({
+      id: 'notif_' + Math.random().toString(36).substring(2, 10),
+      userId: uid,
+      title: 'Demo Account Created 🧪',
+      message: `Welcome, ${newProfile.displayName}! This is a simulated demo account.`,
+      read: false,
+      createdAt: Timestamp.now()
+    });
+    localStorage.setItem('local_notifications', JSON.stringify(notifications));
+
+    dispatchProfileUpdate();
+    dispatchNotificationsUpdate();
+    return formatLocalProfile(newProfile);
+  }
+
+  // Firestore mode
+  const userRef = doc(db, 'users', uid);
+  await setDoc(userRef, newProfile);
+
+  // Send notification
+  await addDoc(collection(db, 'notifications'), {
+    userId: uid,
+    title: 'Demo Account Created 🧪',
+    message: `Welcome, ${newProfile.displayName}! This is a simulated demo account.`,
+    read: false,
+    createdAt: Timestamp.now()
+  });
+
+  return newProfile;
+}
+
