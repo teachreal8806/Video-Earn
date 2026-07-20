@@ -172,20 +172,6 @@ export default function Navbar({
               </button>
             )}
 
-            {/* Dark/Light mode toggle */}
-            <button
-              id="theme-toggle-btn"
-              onClick={() => setDarkMode(!darkMode)}
-              className={`p-2.5 rounded-xl transition-all duration-200 ${
-                darkMode 
-                  ? 'text-yellow-400 hover:bg-slate-800 hover:text-yellow-300' 
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-              }`}
-              aria-label={darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            >
-              {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-            </button>
-
             {/* Sign Out Button */}
             {userProfile && (
               <button

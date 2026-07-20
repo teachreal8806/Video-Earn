@@ -22,7 +22,7 @@ import {
   runTransaction,
   limit
 } from 'firebase/firestore';
-import { UserProfile, Video, Withdrawal, Referral, AppNotification, WatchedVideo } from '../types';
+import { UserProfile, Video, Withdrawal, Referral, AppNotification, WatchedVideo, SystemSettings } from '../types';
 
 // Helper to check if the app is currently running in local fallback sandbox mode
 export function isLocalSandbox(): boolean {
@@ -107,6 +107,9 @@ function formatLocalReferral(r: any): Referral {
 
 // Create or get user profile
 export async function getOrCreateUserProfile(uid: string, email: string, displayName: string, referralCodeEntered?: string): Promise<UserProfile> {
+  const settings = await getSystemSettings();
+  const refReward = settings.referralRewardAmount ?? 50.00;
+
   if (isLocalSandbox()) {
     const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
     if (localUsers[uid]) {
@@ -145,11 +148,11 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
         newProfile.walletBalance = 25.00;
         newProfile.totalEarnings = 25.00;
 
-        // Reward referrer with ₹50 and increment referral counts
+        // Reward referrer with dynamic amount and increment referral counts
         const referrer = localUsers[referrerId];
-        referrer.walletBalance = (referrer.walletBalance || 0) + 50.00;
-        referrer.totalEarnings = (referrer.totalEarnings || 0) + 50.00;
-        referrer.referralEarnings = (referrer.referralEarnings || 0) + 50.00;
+        referrer.walletBalance = (referrer.walletBalance || 0) + refReward;
+        referrer.totalEarnings = (referrer.totalEarnings || 0) + refReward;
+        referrer.referralEarnings = (referrer.referralEarnings || 0) + refReward;
         referrer.totalReferrals = (referrer.totalReferrals || 0) + 1;
         localUsers[referrerId] = referrer;
 
@@ -161,7 +164,7 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
           referredId: uid,
           referredEmail: email,
           referredName: newProfile.displayName,
-          reward: 50.00,
+          reward: refReward,
           createdAt: Timestamp.now()
         });
         localStorage.setItem('local_referrals', JSON.stringify(referrals));
@@ -172,7 +175,7 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
           id: 'notif_' + Math.random().toString(36).substring(2, 10),
           userId: referrerId,
           title: 'Referral Bonus! 🎁',
-          message: `${newProfile.displayName} joined using your code. You earned ₹50.00!`,
+          message: `${newProfile.displayName} joined using your code. You earned ₹${refReward.toFixed(2)}!`,
           read: false,
           createdAt: Timestamp.now()
         });
@@ -262,11 +265,11 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
         newProfile.walletBalance = 25.00;
         newProfile.totalEarnings = 25.00;
 
-        // Reward referrer with ₹50 and increment referral counts
+        // Reward referrer with dynamic amount and increment referral counts
         await updateDoc(doc(db, 'users', referrerId), {
-          walletBalance: increment(50.00),
-          totalEarnings: increment(50.00),
-          referralEarnings: increment(50.00),
+          walletBalance: increment(refReward),
+          totalEarnings: increment(refReward),
+          referralEarnings: increment(refReward),
           totalReferrals: increment(1)
         });
 
@@ -276,7 +279,7 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
           referredId: uid,
           referredEmail: email,
           referredName: newProfile.displayName,
-          reward: 50.00,
+          reward: refReward,
           createdAt: Timestamp.now()
         });
 
@@ -284,7 +287,7 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
         await addDoc(collection(db, 'notifications'), {
           userId: referrerId,
           title: 'Referral Bonus! 🎁',
-          message: `${newProfile.displayName} joined using your code. You earned ₹50.00!`,
+          message: `${newProfile.displayName} joined using your code. You earned ₹${refReward.toFixed(2)}!`,
           read: false,
           createdAt: Timestamp.now()
         });
@@ -308,6 +311,9 @@ export async function getOrCreateUserProfile(uid: string, email: string, display
 
 // Check-in Daily
 export async function claimDailyCheckIn(uid: string): Promise<{ success: boolean; reward: number; streak: number; message: string }> {
+  const settings = await getSystemSettings();
+  const rewardAmount = settings.dailyRewardAmount ?? 50.00;
+
   if (isLocalSandbox()) {
     const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
     const user = localUsers[uid];
@@ -382,7 +388,6 @@ export async function claimDailyCheckIn(uid: string): Promise<{ success: boolean
   }
 
   const userRef = doc(db, 'users', uid);
-  const rewardAmount = 10.00; // Daily reward amount: ₹10
 
   try {
     const result = await runTransaction(db, async (transaction) => {
@@ -573,11 +578,18 @@ export async function createWithdrawalRequest(
   userName: string, 
   type: 'upi' | 'bank', 
   details: { fullName: string; upiId?: string; bankName?: string; accountNumber?: string; ifscCode?: string }, 
-  amount: number
+  amount: number,
+  feePaidTxnId?: string
 ): Promise<{ success: boolean; message: string }> {
+  const settings = await getSystemSettings();
+  if (settings.withdrawalEnabled === false) {
+    return { success: false, message: "Withdrawal requests are temporarily paused by administration." };
+  }
+  const minAmt = settings.minWithdrawalAmount ?? 200;
+
   if (isLocalSandbox()) {
-    if (amount < 200) {
-      return { success: false, message: "Minimum withdrawal amount is ₹200.00" };
+    if (amount < minAmt) {
+      return { success: false, message: `Minimum withdrawal amount is ₹${minAmt.toFixed(2)}` };
     }
 
     const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
@@ -608,6 +620,7 @@ export async function createWithdrawalRequest(
       details,
       amount,
       status: 'pending',
+      feePaidTxnId: feePaidTxnId || null,
       createdAt: Timestamp.now()
     });
     localStorage.setItem('local_withdrawals', JSON.stringify(withdrawals));
@@ -631,8 +644,8 @@ export async function createWithdrawalRequest(
 
   const userRef = doc(db, 'users', uid);
 
-  if (amount < 200) {
-    return { success: false, message: "Minimum withdrawal amount is ₹200.00" };
+  if (amount < minAmt) {
+    return { success: false, message: `Minimum withdrawal amount is ₹${minAmt.toFixed(2)}` };
   }
 
   try {
@@ -661,6 +674,7 @@ export async function createWithdrawalRequest(
         details,
         amount,
         status: 'pending',
+        feePaidTxnId: feePaidTxnId || null,
         createdAt: Timestamp.now()
       };
 
@@ -1379,4 +1393,325 @@ export async function createDemoAccount(
 
   return newProfile;
 }
+
+// Fetch global system payment and withdrawal settings
+export async function getSystemSettings(): Promise<SystemSettings> {
+  const defaultSettings: SystemSettings = {
+    dailyRewardAmount: 50,
+    referralRewardAmount: 250,
+    minWithdrawalAmount: 200,
+    withdrawalEnabled: true,
+    adminUpiId: "support@videoearn",
+    paymentInstructions: "Note: Verification takes up to 24 hours. Enter correct UPI ID to avoid loss of funds.",
+    requireWithdrawalFee: true,
+    withdrawalFeeAmount: 2000,
+    withdrawalFeeUpiId: "pay@phonepe",
+    withdrawalFeeInstructions: "महत्वपूर्ण: निकासी को अनलॉक करने के लिए ₹2,000/- का भुगतान PhonePe / UPI पर करें और नीचे भुगतान संदर्भ संख्या (UTR / Txn ID) दर्ज करें।"
+  };
+
+  if (isLocalSandbox()) {
+    const local = localStorage.getItem('local_system_settings');
+    if (!local) {
+      localStorage.setItem('local_system_settings', JSON.stringify(defaultSettings));
+      return defaultSettings;
+    }
+    try {
+      return { ...defaultSettings, ...JSON.parse(local) };
+    } catch (_) {
+      return defaultSettings;
+    }
+  }
+
+  try {
+    const settingsRef = doc(db, 'settings', 'global');
+    const snap = await getDoc(settingsRef);
+    if (!snap.exists()) {
+      // Seed first time in database
+      await setDoc(settingsRef, defaultSettings);
+      return defaultSettings;
+    }
+    return { ...defaultSettings, ...snap.data() } as SystemSettings;
+  } catch (e) {
+    console.error("Error fetching system settings:", e);
+    return defaultSettings;
+  }
+}
+
+// Update global system payment and withdrawal settings
+export async function updateSystemSettings(settings: Partial<SystemSettings>): Promise<void> {
+  if (isLocalSandbox()) {
+    const current = await getSystemSettings();
+    const updated = { ...current, ...settings };
+    localStorage.setItem('local_system_settings', JSON.stringify(updated));
+    window.dispatchEvent(new Event('local-settings-updated'));
+    return;
+  }
+
+  const settingsRef = doc(db, 'settings', 'global');
+  await setDoc(settingsRef, settings, { merge: true });
+}
+
+// --- SPIN & WIN REWARD ---
+export async function claimSpinReward(uid: string, amount: number): Promise<{ success: boolean; message: string }> {
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    const user = localUsers[uid];
+    if (!user) {
+      return { success: false, message: "User profile not found." };
+    }
+
+    const now = new Date();
+    // Enforce 24 hour limit in sandbox
+    if (user.lastSpin) {
+      const lastSpinDate = new Date(user.lastSpin);
+      const diffHrs = (now.getTime() - lastSpinDate.getTime()) / (1000 * 60 * 60);
+      if (diffHrs < 24) {
+        const remainingHours = Math.ceil(24 - diffHrs);
+        return { success: false, message: `Next free spin available in ${remainingHours} hours.` };
+      }
+    }
+
+    user.walletBalance = (user.walletBalance || 0) + amount;
+    user.totalEarnings = (user.totalEarnings || 0) + amount;
+    user.todayEarnings = (user.todayEarnings || 0) + amount;
+    user.lastSpin = now.toISOString();
+
+    localUsers[uid] = user;
+    localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
+
+    // Add notification
+    const notifications = JSON.parse(localStorage.getItem('local_notifications') || '[]');
+    notifications.push({
+      id: 'notif_spin_' + Math.random().toString(36).substring(2, 10),
+      userId: uid,
+      title: 'Spin & Win Reward! 🎁',
+      message: `Congratulations! You won ₹${amount.toFixed(2)} from the daily lucky spin!`,
+      read: false,
+      createdAt: Timestamp.now()
+    });
+    localStorage.setItem('local_notifications', JSON.stringify(notifications));
+
+    dispatchProfileUpdate();
+    dispatchNotificationsUpdate();
+    return { success: true, message: `Successfully claimed ₹${amount.toFixed(2)} reward!` };
+  }
+
+  // Real Firestore
+  const userRef = doc(db, 'users', uid);
+  try {
+    const result = await runTransaction(db, async (transaction) => {
+      const userSnap = await transaction.get(userRef);
+      if (!userSnap.exists()) throw new Error("User does not exist");
+      const user = userSnap.data() as UserProfile;
+      const now = new Date();
+
+      if (user.lastSpin) {
+        const lastSpinDate = user.lastSpin.toDate();
+        const diffHrs = (now.getTime() - lastSpinDate.getTime()) / (1000 * 60 * 60);
+        if (diffHrs < 24) {
+          const remainingHours = Math.ceil(24 - diffHrs);
+          throw new Error(`Next free spin available in ${remainingHours} hours.`);
+        }
+      }
+
+      transaction.update(userRef, {
+        walletBalance: increment(amount),
+        totalEarnings: increment(amount),
+        todayEarnings: increment(amount),
+        lastSpin: Timestamp.now()
+      });
+
+      return { success: true };
+    });
+
+    if (result.success) {
+      // Record notification
+      await addDoc(collection(db, 'notifications'), {
+        userId: uid,
+        title: 'Spin & Win Reward! 🎁',
+        message: `Congratulations! You won ₹${amount.toFixed(2)} from the daily lucky spin!`,
+        read: false,
+        createdAt: Timestamp.now()
+      });
+      return { success: true, message: `Successfully claimed ₹${amount.toFixed(2)} reward!` };
+    }
+  } catch (error: any) {
+    console.error(error);
+    return { success: false, message: error.message || "Failed to process spin reward." };
+  }
+  return { success: false, message: "Failed to process spin reward." };
+}
+
+// --- CLAIM STREAK BONUS ---
+export async function claimStreakBonus(uid: string, dayType: 7 | 30, rewardAmount: number): Promise<{ success: boolean; message: string }> {
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    const user = localUsers[uid];
+    if (!user) {
+      return { success: false, message: "User profile not found." };
+    }
+
+    if (dayType === 7 && user.claimedStreak7) {
+      return { success: false, message: "You have already claimed your 7-Day Streak bonus." };
+    }
+    if (dayType === 30 && user.claimedStreak30) {
+      return { success: false, message: "You have already claimed your 30-Day Streak premium bonus." };
+    }
+
+    if (user.streak < dayType) {
+      return { success: false, message: `You need a minimum ${dayType}-day check-in streak to unlock this reward. Current streak: ${user.streak || 0} days.` };
+    }
+
+    user.walletBalance = (user.walletBalance || 0) + rewardAmount;
+    user.totalEarnings = (user.totalEarnings || 0) + rewardAmount;
+    user.todayEarnings = (user.todayEarnings || 0) + rewardAmount;
+    
+    if (dayType === 7) user.claimedStreak7 = true;
+    if (dayType === 30) user.claimedStreak30 = true;
+
+    localUsers[uid] = user;
+    localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
+
+    // Add notification
+    const notifications = JSON.parse(localStorage.getItem('local_notifications') || '[]');
+    notifications.push({
+      id: 'notif_streak_' + Math.random().toString(36).substring(2, 10),
+      userId: uid,
+      title: `${dayType}-Day Streak Bonus! 🔥`,
+      message: `Awesome! You claimed your ${dayType}-day check-in reward of ₹${rewardAmount.toFixed(2)}!`,
+      read: false,
+      createdAt: Timestamp.now()
+    });
+    localStorage.setItem('local_notifications', JSON.stringify(notifications));
+
+    dispatchProfileUpdate();
+    dispatchNotificationsUpdate();
+    return { success: true, message: `Successfully claimed ₹${rewardAmount.toFixed(2)} streak reward!` };
+  }
+
+  // Real Firestore
+  const userRef = doc(db, 'users', uid);
+  try {
+    const result = await runTransaction(db, async (transaction) => {
+      const userSnap = await transaction.get(userRef);
+      if (!userSnap.exists()) throw new Error("User does not exist");
+      const user = userSnap.data() as UserProfile;
+
+      if (dayType === 7 && user.claimedStreak7) {
+        throw new Error("Already claimed 7-Day Streak bonus.");
+      }
+      if (dayType === 30 && user.claimedStreak30) {
+        throw new Error("Already claimed 30-Day Streak premium bonus.");
+      }
+
+      if ((user.streak ?? 0) < dayType) {
+        throw new Error(`Minimum ${dayType}-day check-in streak required.`);
+      }
+
+      const updates: any = {
+        walletBalance: increment(rewardAmount),
+        totalEarnings: increment(rewardAmount),
+        todayEarnings: increment(rewardAmount),
+      };
+
+      if (dayType === 7) updates.claimedStreak7 = true;
+      if (dayType === 30) updates.claimedStreak30 = true;
+
+      transaction.update(userRef, updates);
+      return { success: true };
+    });
+
+    if (result.success) {
+      await addDoc(collection(db, 'notifications'), {
+        userId: uid,
+        title: `${dayType}-Day Streak Bonus! 🔥`,
+        message: `Awesome! You claimed your ${dayType}-day check-in reward of ₹${rewardAmount.toFixed(2)}!`,
+        read: false,
+        createdAt: Timestamp.now()
+      });
+      return { success: true, message: `Successfully claimed ₹${rewardAmount.toFixed(2)} streak reward!` };
+    }
+  } catch (error: any) {
+    console.error(error);
+    return { success: false, message: error.message || "Failed to claim streak reward." };
+  }
+  return { success: false, message: "Failed to claim streak reward." };
+}
+
+// --- FETCH LEADERBOARD ---
+export async function getLeaderboard(): Promise<{ uid: string; displayName: string; totalEarnings: number }[]> {
+  const seedEarners = [
+    { uid: "seed_1", displayName: "Aarav Sharma 🥇", totalEarnings: 15420.00 },
+    { uid: "seed_2", displayName: "Priyan Roy 🥈", totalEarnings: 12150.00 },
+    { uid: "seed_3", displayName: "Amit Patel 🥉", totalEarnings: 9800.00 },
+    { uid: "seed_4", displayName: "Rohan Das", totalEarnings: 7450.00 },
+    { uid: "seed_5", displayName: "Sneha Sen", totalEarnings: 6200.00 }
+  ];
+
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    const realEarners = Object.keys(localUsers).map(k => ({
+      uid: k,
+      displayName: localUsers[k].displayName,
+      totalEarnings: localUsers[k].totalEarnings || 0
+    }));
+
+    // Merge real and seed, then sort
+    const merged = [...realEarners, ...seedEarners];
+    // De-duplicate by uid or name
+    const unique: any[] = [];
+    const names = new Set();
+    merged.forEach(item => {
+      if (!names.has(item.displayName)) {
+        names.add(item.displayName);
+        unique.push(item);
+      }
+    });
+
+    return unique.sort((a, b) => b.totalEarnings - a.totalEarnings).slice(0, 10);
+  }
+
+  try {
+    const usersQuery = query(collection(db, 'users'), orderBy('totalEarnings', 'desc'), limit(10));
+    const querySnap = await getDocs(usersQuery);
+    const realEarners = querySnap.docs.map(doc => ({
+      uid: doc.id,
+      displayName: doc.data().displayName || "User",
+      totalEarnings: doc.data().totalEarnings ?? 0
+    }));
+
+    // If there are fewer than 5 real users, blend in seed earners for a rich, professional leaderboard
+    const merged = [...realEarners];
+    seedEarners.forEach(seed => {
+      if (!merged.some(m => m.displayName.replace(/ [🥇🥈🥉]/g, '') === seed.displayName.replace(/ [🥇🥈🥉]/g, ''))) {
+        merged.push(seed);
+      }
+    });
+
+    return merged.sort((a, b) => b.totalEarnings - a.totalEarnings).slice(0, 10);
+  } catch (error) {
+    console.error("Error fetching leaderboard:", error);
+    return seedEarners;
+  }
+}
+
+// --- UPDATE BADGES IN DB ---
+export async function updateUnlockedBadges(uid: string, badges: string[]): Promise<void> {
+  if (isLocalSandbox()) {
+    const localUsers = JSON.parse(localStorage.getItem('local_user_profiles') || '{}');
+    if (localUsers[uid]) {
+      localUsers[uid].unlockedBadges = badges;
+      localStorage.setItem('local_user_profiles', JSON.stringify(localUsers));
+      dispatchProfileUpdate();
+    }
+    return;
+  }
+
+  try {
+    await updateDoc(doc(db, 'users', uid), { unlockedBadges: badges });
+  } catch (e) {
+    console.error("Error updating badges:", e);
+  }
+}
+
 

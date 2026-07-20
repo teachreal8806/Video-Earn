@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { 
   createWithdrawalRequest, 
-  getWithdrawalHistory 
+  getWithdrawalHistory,
+  getSystemSettings
 } from '../lib/db';
-import { UserProfile, Withdrawal } from '../types';
+import { UserProfile, Withdrawal, SystemSettings } from '../types';
 import { 
   Wallet, 
   ArrowDownLeft, 
@@ -40,6 +41,11 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
   const [ifscCode, setIfscCode] = useState('');
   
   const [amount, setAmount] = useState('');
+  const [feePaidTxnId, setFeePaidTxnId] = useState('');
+  
+  // System and payout settings
+  const [settings, setSettings] = useState<SystemSettings | null>(null);
+  const [loadingSettings, setLoadingSettings] = useState(true);
   
   // Withdrawal histories
   const [withdrawals, setWithdrawals] = useState<Withdrawal[]>([]);
@@ -61,7 +67,31 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
   };
 
   useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        setLoadingSettings(true);
+        const s = await getSystemSettings();
+        setSettings(s);
+      } catch (err) {
+        console.error("Error loading system settings", err);
+      } finally {
+        setLoadingSettings(false);
+      }
+    };
+    loadSettings();
     fetchHistory();
+
+    // Listen to local sandbox changes
+    const onSettingsUpdate = async () => {
+      try {
+        const s = await getSystemSettings();
+        setSettings(s);
+      } catch (_) {}
+    };
+    window.addEventListener('local-settings-updated', onSettingsUpdate);
+    return () => {
+      window.removeEventListener('local-settings-updated', onSettingsUpdate);
+    };
   }, [userProfile.uid]);
 
   const handleSubmitWithdraw = async (e: React.FormEvent) => {
@@ -74,8 +104,14 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
       return;
     }
 
-    if (parsedAmount < 200) {
-      setAlertMsg({ success: false, msg: 'Minimum withdrawal threshold is ₹200.00' });
+    if (settings?.withdrawalEnabled === false) {
+      setAlertMsg({ success: false, msg: 'Withdrawal requests are temporarily paused by administration.' });
+      return;
+    }
+
+    const minThreshold = settings?.minWithdrawalAmount ?? 200;
+    if (parsedAmount < minThreshold) {
+      setAlertMsg({ success: false, msg: `Minimum withdrawal threshold is ₹${minThreshold.toFixed(2)}` });
       return;
     }
 
@@ -99,6 +135,13 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
       return;
     }
 
+    if (settings?.requireWithdrawalFee) {
+      if (!feePaidTxnId || feePaidTxnId.trim().length < 6) {
+        setAlertMsg({ success: false, msg: `Required: Please enter the ₹${(settings?.withdrawalFeeAmount ?? 2000).toFixed(2)} PhonePe / UPI payment UTR or Transaction ID (12-digit number) first.` });
+        return;
+      }
+    }
+
     setSubmitting(true);
     
     const detailsObj = {
@@ -113,7 +156,8 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
         userProfile.displayName,
         withdrawType,
         detailsObj,
-        parsedAmount
+        parsedAmount,
+        settings?.requireWithdrawalFee ? feePaidTxnId.trim() : undefined
       );
 
       if (result.success) {
@@ -131,6 +175,7 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
 
         // Reset form fields
         setAmount('');
+        setFeePaidTxnId('');
         setUpiId('');
         setBankName('');
         setAccountNumber('');
@@ -244,13 +289,19 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
               ? 'bg-slate-900/60 border-slate-800/85 backdrop-blur-md' 
               : 'bg-white border-slate-100 shadow-sm'
           }`}>
-            <div className="space-y-1">
+            <div className="space-y-2">
               <h3 className="text-lg font-display font-bold tracking-tight text-slate-900 dark:text-white">
                 Request Withdrawal
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Request payouts to your personal UPI ID or bank accounts. Checks are processed within 24 hours.
+                {settings?.paymentInstructions || "Request payouts to your personal UPI ID or bank accounts. Checks are processed within 24 hours."}
               </p>
+              {settings?.adminUpiId && (
+                <div className="p-2.5 rounded-xl bg-purple-500/5 border border-purple-500/10 text-[11px] text-purple-400 font-mono flex items-center gap-2">
+                  <QrCode className="h-4 w-4 text-purple-400" />
+                  <span>Support UPI: {settings.adminUpiId}</span>
+                </div>
+              )}
             </div>
 
             {/* Type selector (UPI or Bank) */}
@@ -411,7 +462,7 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
               <div className="space-y-1">
                 <div className="flex justify-between items-center">
                   <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Amount (₹)</label>
-                  <span className="text-[10px] text-slate-500 font-mono">Min payout ₹200.00</span>
+                  <span className="text-[10px] text-slate-500 font-mono">Min payout ₹{(settings?.minWithdrawalAmount ?? 200).toFixed(2)}</span>
                 </div>
                 <div className="relative">
                   <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center text-emerald-500 font-bold font-mono">
@@ -422,8 +473,8 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
                     type="number"
                     value={amount}
                     onChange={(e) => setAmount(e.target.value)}
-                    placeholder="200"
-                    min={200}
+                    placeholder={String(settings?.minWithdrawalAmount ?? 200)}
+                    min={settings?.minWithdrawalAmount ?? 200}
                     className={`w-full pl-8 pr-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none font-mono transition-all duration-200 border ${
                       darkMode 
                         ? 'bg-slate-950/60 border-slate-850 text-white focus:border-blue-500' 
@@ -433,6 +484,81 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
                   />
                 </div>
               </div>
+
+              {/* PhonePe / UPI Activation Fee section */}
+              {settings?.requireWithdrawalFee && (
+                <div className={`p-5 rounded-2xl border ${
+                  darkMode 
+                    ? 'bg-purple-950/20 border-purple-900/40' 
+                    : 'bg-purple-50/50 border-purple-100 shadow-sm'
+                } space-y-4`}>
+                  <div className="flex items-start gap-2.5">
+                    <div className="h-8 w-8 rounded-lg bg-purple-500/15 border border-purple-500/20 flex items-center justify-center text-purple-400 shrink-0">
+                      <QrCode className="h-4.5 w-4.5 text-purple-400" />
+                    </div>
+                    <div>
+                      <h4 className="text-xs font-bold font-display text-slate-800 dark:text-purple-200">
+                        निकासी सक्रियकरण शुल्क (Withdrawal Activation Fee)
+                      </h4>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+                        {settings.withdrawalFeeInstructions || `निकासी अनलॉक करने के लिए ₹${(settings.withdrawalFeeAmount ?? 2000).toFixed(2)} का भुगतान PhonePe / UPI पर करें।`}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Payment Box info */}
+                  <div className="p-3.5 rounded-xl bg-slate-950/45 border border-slate-850 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div className="space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-slate-500 block">PhonePe / UPI ID</span>
+                      <span id="withdraw-fee-upi-id" className="font-mono text-purple-300 select-all break-all">{settings.withdrawalFeeUpiId || 'pay@phonepe'}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard.writeText(settings.withdrawalFeeUpiId || 'pay@phonepe');
+                          alert('UPI ID copied to clipboard!');
+                        }}
+                        className="px-3 py-1.5 rounded-lg bg-purple-600/25 border border-purple-500/20 text-purple-300 font-semibold text-[10px] hover:bg-purple-600 hover:text-white transition-all cursor-pointer"
+                      >
+                        Copy ID
+                      </button>
+                      
+                      <a
+                        href={`upi://pay?pa=${settings.withdrawalFeeUpiId || 'pay@phonepe'}&pn=VideoEarn&am=${settings.withdrawalFeeAmount ?? 2000}&cu=INR`}
+                        className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-semibold text-[10px] hover:from-purple-500 hover:to-indigo-500 transition-all text-center flex items-center gap-1"
+                      >
+                        <span>PhonePe / UPI Pay</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-purple-500/5 border border-purple-500/10 text-[11px] text-purple-400 font-medium">
+                     💳 <span className="font-bold text-white">Required Activation Fee: </span>₹{(settings.withdrawalFeeAmount ?? 2000).toLocaleString('en-IN')}/-
+                  </div>
+
+                  {/* UTR Input */}
+                  <div className="space-y-1.5">
+                    <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase block">
+                      12-Digit Transaction UTR / PhonePe ID (भुगतान संदर्भ संख्या)
+                    </label>
+                    <input
+                      id="withdraw-input-fee-utr"
+                      type="text"
+                      maxLength={18}
+                      value={feePaidTxnId}
+                      onChange={(e) => setFeePaidTxnId(e.target.value.replace(/[^a-zA-Z0-9]/g, ''))}
+                      placeholder="e.g. 12-Digit PhonePe Transaction ID"
+                      className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm font-mono focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                      }`}
+                      required={settings.requireWithdrawalFee}
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Alert Payout Status message */}
               {alertMsg.msg && (
@@ -446,14 +572,24 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
                 </div>
               )}
 
+              {settings?.withdrawalEnabled === false && (
+                <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs flex items-start gap-2.5">
+                  <AlertCircle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-bold block">Withdrawals Temporarily Paused ⏳</span>
+                    <span>New cash-out claims are currently paused for routine audits. Please check back later.</span>
+                  </div>
+                </div>
+              )}
+
               {/* Submit Request Button */}
               <button
                 id="submit-withdraw-btn"
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || settings?.withdrawalEnabled === false}
                 className={`w-full py-3 rounded-xl font-semibold text-xs tracking-wide shadow-md flex items-center justify-center gap-2 transition-all ${
-                  submitting
-                    ? 'bg-slate-800 text-slate-400 cursor-not-allowed'
+                  submitting || settings?.withdrawalEnabled === false
+                    ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
                     : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 active:scale-[0.98] text-white shadow-blue-500/10'
                 }`}
               >
@@ -535,7 +671,12 @@ export default function WalletWithdraw({ userProfile, setUserProfile, darkMode }
                             </span>
                           </td>
                           <td className="py-4 px-3 text-xs text-slate-600 dark:text-slate-400 max-w-[150px] truncate" title={detailsLabel}>
-                            {detailsLabel}
+                            <div>{detailsLabel}</div>
+                            {item.feePaidTxnId && (
+                              <div className="text-[9px] text-purple-400 font-mono mt-0.5" title={`PhonePe UTR: ${item.feePaidTxnId}`}>
+                                UTR: {item.feePaidTxnId}
+                              </div>
+                            )}
                           </td>
                           <td className="py-4 px-3 font-mono text-slate-900 dark:text-white font-bold">
                             {formatCurrency(item.amount)}

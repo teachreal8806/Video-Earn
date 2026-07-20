@@ -59,7 +59,7 @@ export default function App() {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('dashboard');
-  const [darkMode, setDarkMode] = useState(true);
+  const [darkMode, setDarkMode] = useState(false);
 
   const sidebarItems = [
     { id: 'dashboard', label: 'Dashboard', icon: Coins },
@@ -145,7 +145,8 @@ export default function App() {
           setUserProfile({
             ...profile,
             createdAt: wrapDate(profile.createdAt),
-            lastCheckIn: profile.lastCheckIn ? wrapDate(profile.lastCheckIn) : undefined
+            lastCheckIn: profile.lastCheckIn ? wrapDate(profile.lastCheckIn) : undefined,
+            lastSpin: profile.lastSpin ? wrapDate(profile.lastSpin) : undefined,
           });
         }
         setLoading(false);
@@ -198,6 +199,10 @@ export default function App() {
             isAdmin: data.isAdmin ?? false,
             lastCheckIn: data.lastCheckIn,
             streak: data.streak ?? 0,
+            lastSpin: data.lastSpin,
+            claimedStreak7: data.claimedStreak7 ?? false,
+            claimedStreak30: data.claimedStreak30 ?? false,
+            unlockedBadges: data.unlockedBadges ?? [],
           });
         }
         setLoading(false);
@@ -296,16 +301,34 @@ export default function App() {
   };
 
   const handleAuthSuccess = (profile: UserProfile) => {
+    if (localStorage.getItem('is_local_sandbox') === 'true') {
+      setUser({
+        uid: profile.uid,
+        email: profile.email,
+        displayName: profile.displayName,
+        emailVerified: true,
+        isAnonymous: false,
+        metadata: {},
+        providerData: [],
+        refreshToken: '',
+        tenantId: null,
+        delete: async () => {},
+        getIdToken: async () => '',
+        getIdTokenResult: async () => ({} as any),
+        reload: async () => {},
+        toJSON: () => ({})
+      } as any);
+    }
     setUserProfile(profile);
   };
 
   // Render Loader spinner
   if (loading) {
     return (
-      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-950 text-white space-y-4">
+      <div className="min-h-screen w-full flex flex-col items-center justify-center bg-slate-50 text-slate-900 space-y-4">
         <div className="relative">
-          <Loader2 className="h-12 w-12 animate-spin text-emerald-400" />
-          <Tv className="h-5 w-5 text-blue-500 absolute top-3.5 left-3.5" />
+          <Loader2 className="h-12 w-12 animate-spin text-blue-600" />
+          <Tv className="h-5 w-5 text-emerald-500 absolute top-3.5 left-3.5" />
         </div>
         <div className="text-center space-y-1">
           <h3 className="font-display font-bold tracking-wide">Video Earn Engine</h3>
@@ -437,18 +460,6 @@ export default function App() {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Balance:</span>
                 <span className="font-mono font-bold text-xs">₹{userProfile.walletBalance.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
-
-              {/* Theme toggle */}
-              <button
-                id="desktop-theme-toggle"
-                onClick={() => setDarkMode(!darkMode)}
-                className={`p-2 rounded-xl transition-all ${
-                  darkMode ? 'text-yellow-400 hover:bg-slate-800/60' : 'text-slate-400 hover:text-blue-600 hover:bg-slate-100/80'
-                }`}
-                aria-label="Toggle Theme"
-              >
-                {darkMode ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-              </button>
 
               {/* Notifications bell */}
               <button

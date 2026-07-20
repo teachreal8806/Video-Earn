@@ -15,6 +15,10 @@ export interface UserProfile {
   isAdmin: boolean;
   lastCheckIn?: any; // Firestore Timestamp
   streak: number;
+  lastSpin?: any; // Firestore Timestamp for Spin & Win
+  claimedStreak7?: boolean; // Claimed 7-day streak reward
+  claimedStreak30?: boolean; // Claimed 30-day streak reward
+  unlockedBadges?: string[]; // E.g., ['bronze', 'silver', 'gold', 'diamond']
 }
 
 export interface Video {
@@ -54,6 +58,7 @@ export interface Withdrawal {
   status: 'pending' | 'approved' | 'rejected';
   createdAt: any;
   resolvedAt?: any;
+  feePaidTxnId?: string; // Storing PhonePe/UPI Transaction ID (UTR)
 }
 
 export interface Referral {
@@ -79,4 +84,11 @@ export interface SystemSettings {
   dailyRewardAmount: number;
   referralRewardAmount: number;
   minWithdrawalAmount: number;
+  withdrawalEnabled: boolean;
+  adminUpiId?: string;
+  paymentInstructions?: string;
+  requireWithdrawalFee?: boolean;
+  withdrawalFeeAmount?: number;
+  withdrawalFeeUpiId?: string;
+  withdrawalFeeInstructions?: string;
 }

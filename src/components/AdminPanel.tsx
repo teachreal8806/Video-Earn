@@ -10,7 +10,9 @@ import {
   sendNotification, 
   makeUserAdmin,
   updateUserProfileByAdmin,
-  createDemoAccount
+  createDemoAccount,
+  getSystemSettings,
+  updateSystemSettings
 } from '../lib/db';
 import { UserProfile, Video, Withdrawal } from '../types';
 import { 
@@ -128,6 +130,19 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
   // Search filtering
   const [filterQuery, setFilterQuery] = useState('');
 
+  // System settings state variables
+  const [minWithdrawalAmount, setMinWithdrawalAmount] = useState('200');
+  const [withdrawalEnabled, setWithdrawalEnabled] = useState(true);
+  const [adminUpiId, setAdminUpiId] = useState('');
+  const [paymentInstructions, setPaymentInstructions] = useState('');
+  const [dailyRewardAmount, setDailyRewardAmount] = useState('50');
+  const [referralRewardAmount, setReferralRewardAmount] = useState('250');
+  const [requireWithdrawalFee, setRequireWithdrawalFee] = useState(true);
+  const [withdrawalFeeAmount, setWithdrawalFeeAmount] = useState('2000');
+  const [withdrawalFeeUpiId, setWithdrawalFeeUpiId] = useState('pay@phonepe');
+  const [withdrawalFeeInstructions, setWithdrawalFeeInstructions] = useState('');
+  const [savingSettings, setSavingSettings] = useState(false);
+
   const loadAdminData = async () => {
     try {
       setLoading(true);
@@ -145,6 +160,18 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
 
       const vids = await getAllVideos();
       setVideosList(vids);
+
+      const sysSettings = await getSystemSettings();
+      setMinWithdrawalAmount(String(sysSettings.minWithdrawalAmount ?? 200));
+      setWithdrawalEnabled(sysSettings.withdrawalEnabled !== false);
+      setAdminUpiId(sysSettings.adminUpiId ?? '');
+      setPaymentInstructions(sysSettings.paymentInstructions ?? '');
+      setDailyRewardAmount(String(sysSettings.dailyRewardAmount ?? 50));
+      setReferralRewardAmount(String(sysSettings.referralRewardAmount ?? 250));
+      setRequireWithdrawalFee(sysSettings.requireWithdrawalFee !== false);
+      setWithdrawalFeeAmount(String(sysSettings.withdrawalFeeAmount ?? 2000));
+      setWithdrawalFeeUpiId(sysSettings.withdrawalFeeUpiId ?? 'pay@phonepe');
+      setWithdrawalFeeInstructions(sysSettings.withdrawalFeeInstructions ?? '');
     } catch (err: any) {
       console.error(err);
       setErrorMsg(err.message || 'Failed to load administrative catalogs.');
@@ -356,6 +383,35 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
     }
   };
 
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg('');
+    setSuccessMsg('');
+    setSavingSettings(true);
+
+    try {
+      await updateSystemSettings({
+        minWithdrawalAmount: parseFloat(minWithdrawalAmount) || 200,
+        withdrawalEnabled: withdrawalEnabled,
+        adminUpiId: adminUpiId.trim(),
+        paymentInstructions: paymentInstructions.trim(),
+        dailyRewardAmount: parseFloat(dailyRewardAmount) || 50,
+        referralRewardAmount: parseFloat(referralRewardAmount) || 250,
+        requireWithdrawalFee: requireWithdrawalFee,
+        withdrawalFeeAmount: parseFloat(withdrawalFeeAmount) || 2000,
+        withdrawalFeeUpiId: withdrawalFeeUpiId.trim(),
+        withdrawalFeeInstructions: withdrawalFeeInstructions.trim()
+      });
+
+      setSuccessMsg('System configuration and payout controls updated successfully!');
+    } catch (err: any) {
+      console.error(err);
+      setErrorMsg(err.message || 'Failed to update system settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   // Subtabs configuration
   const menuItems = [
     { id: 'analytics', label: 'Analytics', icon: TrendingUp },
@@ -363,6 +419,7 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
     { id: 'videos', label: 'Videos', icon: Tv },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'notifications', label: 'Broadcaster', icon: Bell },
+    { id: 'settings', label: 'Payout Settings', icon: Sliders },
   ];
 
   if (!isUnlocked) {
@@ -648,6 +705,13 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
                             <td className="py-4 px-3">
                               <span className="font-semibold text-slate-900 dark:text-white block">{w.userName}</span>
                               <span className="text-xs text-slate-500 dark:text-slate-400 font-mono block">{w.userEmail}</span>
+                              {w.feePaidTxnId && (
+                                <div className="mt-1.5">
+                                  <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-purple-500/20 border border-purple-500/30 text-purple-300">
+                                    PhonePe UTR: {w.feePaidTxnId}
+                                  </span>
+                                </div>
+                              )}
                             </td>
                             <td className="py-4 px-3">
                               <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono ${
@@ -1160,6 +1224,265 @@ export default function AdminPanel({ darkMode, onBack }: AdminPanelProps) {
                 >
                   <Send className="h-4 w-4" />
                   <span>Dispatch Broadcaster Alert</span>
+                </button>
+
+              </form>
+            </div>
+          )}
+
+          {/* System & Payout Settings Subtab */}
+          {activeSubTab === 'settings' && (
+            <div id="subtab-settings-panel" className={`p-6 sm:p-8 rounded-3xl border ${darkMode ? 'bg-slate-900/60 border-slate-800/85 backdrop-blur-md' : 'bg-white border-slate-100 shadow-sm'}`}>
+              <div className="flex items-center gap-2 mb-2">
+                <Sliders className="h-6 w-6 text-purple-500" />
+                <h3 className="text-lg font-display font-bold text-slate-900 dark:text-white">
+                  Payment & Withdrawal Control Panel (निकासी सेटिंग्स)
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mb-6 border-b border-slate-100 dark:border-slate-800/40 pb-3">
+                Configure minimum withdrawal limits, toggle withdrawal requests on/off, customize UPI payment details, and edit standard daily or referral cash-back settings.
+              </p>
+
+              <form onSubmit={handleSaveSettings} className="space-y-6">
+                
+                {/* Withdrawal Status Toggle */}
+                <div className="space-y-2">
+                  <span className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase block">Allow Withdrawals (निकासी चालू / बंद)</span>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      id="toggle-withdrawal-enabled-btn"
+                      onClick={() => setWithdrawalEnabled(true)}
+                      className={`flex-1 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        withdrawalEnabled
+                          ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400 font-bold font-mono'
+                          : 'bg-slate-900/40 border-slate-800 text-slate-500 hover:text-white'
+                      }`}
+                    >
+                      <CheckCircle className="h-4 w-4 text-emerald-400" />
+                      <span>Enabled (निकासी चालू)</span>
+                    </button>
+                    <button
+                      type="button"
+                      id="toggle-withdrawal-disabled-btn"
+                      onClick={() => setWithdrawalEnabled(false)}
+                      className={`flex-1 py-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        !withdrawalEnabled
+                          ? 'bg-rose-500/10 border-rose-500/20 text-rose-400 font-bold font-mono'
+                          : 'bg-slate-900/40 border-slate-800 text-slate-500 hover:text-white'
+                      }`}
+                    >
+                      <XCircle className="h-4 w-4 text-rose-400" />
+                      <span>Paused / Maintenance (निकासी बंद)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Minimum Withdrawal Limit */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Minimum Withdrawal Limit (न्यूनतम निकासी सीमा) (₹)</label>
+                    <input
+                      id="settings-input-min-withdrawal"
+                      type="number"
+                      value={minWithdrawalAmount}
+                      onChange={(e) => setMinWithdrawalAmount(e.target.value)}
+                      placeholder="200"
+                      className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                      }`}
+                      required
+                    />
+                  </div>
+
+                  {/* Official Platform UPI ID */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Official Support UPI ID (UPI पता)</label>
+                    <input
+                      id="settings-input-upi-id"
+                      type="text"
+                      value={adminUpiId}
+                      onChange={(e) => setAdminUpiId(e.target.value)}
+                      placeholder="e.g. support@upi"
+                      className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {/* Standard Daily Reward */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Daily Check-in Reward (₹)</label>
+                    <input
+                      id="settings-input-daily-reward"
+                      type="number"
+                      value={dailyRewardAmount}
+                      onChange={(e) => setDailyRewardAmount(e.target.value)}
+                      placeholder="50"
+                      className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                      }`}
+                      required
+                    />
+                  </div>
+
+                  {/* Standard Referral Reward */}
+                  <div className="space-y-1">
+                    <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Referral Invite Reward (₹)</label>
+                    <input
+                      id="settings-input-referral-reward"
+                      type="number"
+                      value={referralRewardAmount}
+                      onChange={(e) => setReferralRewardAmount(e.target.value)}
+                      placeholder="250"
+                      className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                        darkMode 
+                          ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                          : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                      }`}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Activation Fee / PhonePe Deposit Settings Title */}
+                <div className="border-t border-slate-100 dark:border-slate-800/40 pt-4 mt-2">
+                  <h4 className="text-xs font-bold text-slate-800 dark:text-purple-300 uppercase tracking-wider mb-3">
+                    Withdrawal Activation Fee / Deposit Settings (निकासी शुल्क सेटिंग्स)
+                  </h4>
+                </div>
+
+                {/* Withdrawal Fee Toggle */}
+                <div className="space-y-2">
+                  <span className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase block">Require Fee Deposit (निकासी शुल्क आवश्यक है?)</span>
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      id="toggle-fee-required-yes"
+                      onClick={() => setRequireWithdrawalFee(true)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        requireWithdrawalFee
+                          ? 'bg-purple-500/10 border-purple-500/20 text-purple-400 font-bold'
+                          : 'bg-slate-900/40 border-slate-800 text-slate-500 hover:text-white'
+                      }`}
+                    >
+                      <CheckCircle className="h-4 w-4 text-purple-400" />
+                      <span>Yes (अनिवार्य है)</span>
+                    </button>
+                    <button
+                      type="button"
+                      id="toggle-fee-required-no"
+                      onClick={() => setRequireWithdrawalFee(false)}
+                      className={`flex-1 py-2 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                        !requireWithdrawalFee
+                          ? 'bg-slate-500/10 border-slate-500/20 text-slate-400'
+                          : 'bg-slate-900/40 border-slate-800 text-slate-500 hover:text-white'
+                      }`}
+                    >
+                      <XCircle className="h-4 w-4 text-slate-400" />
+                      <span>No Fee (कोई शुल्क नहीं)</span>
+                    </button>
+                  </div>
+                </div>
+
+                {requireWithdrawalFee && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 animate-fade-in">
+                    {/* Withdrawal Fee Amount */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Activation Fee Amount (शुल्क राशि) (₹)</label>
+                      <input
+                        id="settings-input-fee-amount"
+                        type="number"
+                        value={withdrawalFeeAmount}
+                        onChange={(e) => setWithdrawalFeeAmount(e.target.value)}
+                        placeholder="2000"
+                        className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                          darkMode 
+                            ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                            : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                        }`}
+                        required={requireWithdrawalFee}
+                      />
+                    </div>
+
+                    {/* Withdrawal Fee UPI ID */}
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">PhonePe / UPI ID for Fee (शुल्क UPI पता)</label>
+                      <input
+                        id="settings-input-fee-upi"
+                        type="text"
+                        value={withdrawalFeeUpiId}
+                        onChange={(e) => setWithdrawalFeeUpiId(e.target.value)}
+                        placeholder="pay@phonepe"
+                        className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none border transition-all duration-200 ${
+                          darkMode 
+                            ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                            : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                        }`}
+                        required={requireWithdrawalFee}
+                      />
+                    </div>
+
+                    {/* Custom Withdrawal Fee Instructions */}
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Fee Guidelines (निकासी शुल्क निर्देश)</label>
+                      <textarea
+                        id="settings-input-fee-instructions"
+                        value={withdrawalFeeInstructions}
+                        onChange={(e) => setWithdrawalFeeInstructions(e.target.value)}
+                        placeholder="महत्वपूर्ण: निकासी को अनलॉक करने के लिए ₹2,000/- का भुगतान PhonePe / UPI पर करें और नीचे भुगतान संदर्भ संख्या (UTR / Txn ID) दर्ज करें।"
+                        className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none h-16 resize-none border transition-all duration-200 ${
+                          darkMode 
+                            ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                            : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                        }`}
+                      />
+                    </div>
+                  </div>
+                )}
+
+                {/* Custom Instruction Note */}
+                <div className="space-y-1">
+                  <label className="text-[10px] font-mono tracking-wider text-slate-400 dark:text-slate-500 uppercase">Custom Payment Instructions (निकासी सूचना / निर्देश)</label>
+                  <textarea
+                    id="settings-input-instructions"
+                    value={paymentInstructions}
+                    onChange={(e) => setPaymentInstructions(e.target.value)}
+                    placeholder="Provide custom guidelines, e.g. 'Note: Verification takes up to 24 hours. Enter correct UPI ID to avoid loss of funds.'"
+                    className={`w-full px-4 py-2.5 rounded-xl placeholder-slate-500 text-sm focus:outline-none h-20 resize-none border transition-all duration-200 ${
+                      darkMode 
+                        ? 'bg-slate-950/60 border-slate-850 text-white focus:border-purple-500' 
+                        : 'bg-slate-50 border-slate-200 text-slate-800 focus:border-purple-500'
+                    }`}
+                  />
+                </div>
+
+                {/* Save Button */}
+                <button
+                  id="settings-save-btn"
+                  type="submit"
+                  disabled={savingSettings}
+                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold text-xs tracking-wide shadow-md flex items-center justify-center gap-1.5 transition-all duration-200"
+                >
+                  {savingSettings ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      <span>Saving Configuration...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Check className="h-4 w-4" />
+                      <span>Apply Payment & Payout Controls</span>
+                    </>
+                  )}
                 </button>
 
               </form>
